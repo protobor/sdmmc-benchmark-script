@@ -1,0 +1,6 @@
+Product: 'ED4QT' 3.0
+Serial number: 0x49a35744
+Manufacturer: 0x1b 0x534d
+Manufacturing date: 2018-11
+
+Size (512 byte blocks): 250085376

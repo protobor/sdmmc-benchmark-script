@@ -1,0 +1,13 @@
+Clock (MHz): 50
+Bus width (bits): 4
+Timing spec: HighSpeed
+
+Type: SDSC
+Product: '00000' 1.0
+Serial number: 0xb19e4c3e
+Manufacturer: 0x1b 0x534d
+Manufacturing date: 2009-01
+
+Size (512 byte blocks): 1989632
+Size (GB): 1.018
+Size (GiB): 0.948

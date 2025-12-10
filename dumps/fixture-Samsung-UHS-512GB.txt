@@ -1,0 +1,13 @@
+Clock (MHz): 200
+Bus width (bits): 4
+Timing spec: UHS-I SDR104
+
+Type: SDXC
+Product: 'EF8S5' 3.0
+Serial number: 0xcbb25f07
+Manufacturer: 0x1b 0x534d
+Manufacturing date: 2022-01
+
+Size (512 byte blocks): 1001390080
+Size (GB): 512.711
+Size (GiB): 477.500
