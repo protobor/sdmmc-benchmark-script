@@ -16,6 +16,28 @@
 # Author: Jeff Geerling, 2016 (last updated 2020)
 # Author: Ivan Bach, 2025
 
+UNAME_ARCH="$(uname -m)"
+OS_SUFFIX=""
+case "$(uname -s)" in
+    Linux*)  OS_SUFFIX="linux" ;;
+    Darwin*) OS_SUFFIX="macos"  ;;
+    *)       echo "Unsupported OS: $(uname -s)" >&2; return 1 ;;
+esac
+
+exec_os() {
+    local FN_NAME="$1"
+    shift  # Remove the function name from arguments, leaving only params
+
+    local FULL_FN_NAME="${FN_NAME}_${OS_SUFFIX}"
+    if declare -f "$FULL_FN_NAME" > /dev/null; then
+        "$FULL_FN_NAME" "$@"  # Call the OS-specific function with all params
+    else
+        echo "Function $FULL_FN_NAME not defined" >&2
+        return 1
+    fi
+}
+
+
 if [[ -z MICROSD_LIBRARY ]] ; then
 
 	printf "\n"
@@ -172,27 +194,26 @@ get_sdmmc_os_card_data_macos () {
 }
 
 get_sdmmc_info_macos () {
-	IOREG_SDSLOT_DATA="$1"
-	IOREG_SDSLOT_CARD_DATA="$(echo "$IOREG_SDSLOT_DATA" | grep '"Card Characteristics" =' | tr ',{}' '\n')"
-	IOREG_SDCARD_DATA="$2"
+	local IOREG_SDSLOT_DATA="$1"
+	local IOREG_SDSLOT_CARD_DATA="$(echo "$IOREG_SDSLOT_DATA" | grep '"Card Characteristics" =' | tr ',{}' '\n')"
+	local IOREG_SDCARD_DATA="$2"
 
 	# From Slot Data (Parent)
-	CLOCK_MHZ=$(get_val_by_key "Calculated Clock Frequency (MHz)" "$IOREG_SDSLOT_DATA")
-	VOLT_MV=$(get_val_by_key "Bus Voltage" "$IOREG_SDSLOT_DATA")
-	BUS_WIDTH=$(get_val_by_key "Bus Width" "$IOREG_SDSLOT_DATA")
-	TIMING=$(get_val_by_key "Speed Mode" "$IOREG_SDSLOT_DATA")
+	local CLOCK_MHZ=$(get_val_by_key "Calculated Clock Frequency (MHz)" "$IOREG_SDSLOT_DATA")
+	local VOLT_MV=$(get_val_by_key "Bus Voltage" "$IOREG_SDSLOT_DATA")
+	local BUS_WIDTH=$(get_val_by_key "Bus Width" "$IOREG_SDSLOT_DATA")
+	local TIMING=$(get_val_by_key "Speed Mode" "$IOREG_SDSLOT_DATA")
 
   # From Card Data (Child/Dictionary)
-  SIZE_BLOCKS=$(get_val_by_key "Block Count" "$IOREG_SDSLOT_CARD_DATA")
+  local SIZE_BLOCKS=$(get_val_by_key "Block Count" "$IOREG_SDSLOT_CARD_DATA")
 
-	TYPE=$(get_val_by_key "Card Type Description" "$IOREG_SDCARD_DATA")
-	MAN_ID=$(get_val_by_key "Manufacturer ID" "$IOREG_SDCARD_DATA")
-	OEM_ID=$(get_val_by_key "Application ID" "$IOREG_SDCARD_DATA")
-	PROD=$(get_val_by_key "Product Name" "$IOREG_SDCARD_DATA")
-	REV=$(get_val_by_key "Product Revision Level" "$IOREG_SDCARD_DATA")
-	DATE=$(get_val_by_key "Manufacture Date" "$IOREG_SDCARD_DATA")
-	SERIAL=$(get_val_by_key "Serial Number" "$IOREG_SDCARD_DATA")
-
+  local TYPE=$(get_val_by_key "Card Type Description" "$IOREG_SDCARD_DATA")
+  local MAN_ID=$(get_val_by_key "Manufacturer ID" "$IOREG_SDCARD_DATA")
+  local OEM_ID=$(get_val_by_key "Application ID" "$IOREG_SDCARD_DATA")
+  local PROD=$(get_val_by_key "Product Name" "$IOREG_SDCARD_DATA")
+  local REV=$(get_val_by_key "Product Revision Level" "$IOREG_SDCARD_DATA")
+  local DATE=$(get_val_by_key "Manufacture Date" "$IOREG_SDCARD_DATA")
+  local SERIAL=$(get_val_by_key "Serial Number" "$IOREG_SDCARD_DATA")
 
 	# --- Calculations (Optional Shell Arithmetic) ---
 	# Check if values exist to avoid math errors
@@ -218,7 +239,7 @@ get_sdmmc_info_macos () {
 
 
 get_card_capacity_type () {
-	local SIZE_GB="$1"
+  local SIZE_GB="$1"
 
 	if [ $SIZE_GB -le 2 ]; then
     echo "SDSC"
@@ -232,7 +253,7 @@ get_card_capacity_type () {
 }
 
 get_sdmmc_os_slot_data_linux () {
-	ioreg -r -d 1 -w 0 -c AppleSDXCSlot | grep -e '^      "'
+  sudo cat /sys/kernel/debug/mmc${MMC_DEVICE_NUM}/ios
 }
 
 get_sdmmc_os_card_data_linux () {
@@ -242,16 +263,16 @@ get_sdmmc_os_card_data_linux () {
 
 
 get_sdmmc_info_linux () {
-	SDSLOT_DATA="$1"
-	SDCARD_DATA="$2"
+	local SDSLOT_DATA="$1"
+	local SDCARD_DATA="$2"
 	# Card information
 	# sudo udevadm info -a -n /dev/mmcblk0
 
-	CLOCK_HZ="$(get_val_by_key "actual clock" "$SDSLOT_DATA")"
-	CLOCK_MHZ="$(( ${CLOCK_HZ% *} / 1000**2 ))"
-	VOLT_MV=$(get_val_by_key "vdd" "$SDSLOT_DATA")
-	BUS_WIDTH=$(get_val_by_key "bus width" "$SDSLOT_DATA")
-	TIMING=$(get_val_by_key "timing spec" "$SDSLOT_DATA")
+	local CLOCK_HZ="$(get_val_by_key "actual clock" "$SDSLOT_DATA")"
+	local CLOCK_MHZ="$(( ${CLOCK_HZ% *} / 1000**2 ))"
+	local VOLT_MV=$(get_val_by_key "vdd" "$SDSLOT_DATA")
+	local BUS_WIDTH=$(get_val_by_key "bus width" "$SDSLOT_DATA")
+	local TIMING=$(get_val_by_key "timing spec" "$SDSLOT_DATA")
 
 	echo "Clock (MHz): ${CLOCK_MHZ:-Unknown}"
 	# it should be 1.8V for UHS-I, but macOS reporting 3.3V
@@ -262,7 +283,7 @@ get_sdmmc_info_linux () {
 	echo
 
 
-	SIZE_BLOCKS="$(echo "$SDCARD_DATA" | grep -e '^Size' | cut -d ':' -f 2 | xargs)"
+	local SIZE_BLOCKS="$(echo "$SDCARD_DATA" | grep -e '^Size' | cut -d ':' -f 2 | xargs)"
 	# Convert sectors to GB (sectors * 512 bytes / 1024^3)
 	# $(lsblk -bno SIZE /dev/mmcblk${MMC_DEVICE_NUM})
 	# cat /sys/block/mmcblk0/queue/logical_block_size
@@ -297,59 +318,65 @@ kb_to_mb () {
   echo "$(printf "%d.%03d" "$int" "$frac")"
 }
 
-exec_os() {
-    local FN_NAME="$1"
-    shift  # Remove the function name from arguments, leaving only params
+get_sysinfo_macos () {
+  local HW_INFO="$(system_profiler SPHardwareDataType 2>/dev/null)"
+  local SW_INFO="$(system_profiler SPSoftwareDataType 2>/dev/null)"
 
-    local OS_SUFFIX=""
-    case "$(uname -s)" in
-        Linux*)  OS_SUFFIX="linux" ;;
-        Darwin*) OS_SUFFIX="macos"  ;;
-        *)       echo "Unsupported OS: $(uname -s)" >&2; return 1 ;;
-    esac
+  local OS_VER="$(echo "$SW_INFO" | awk -F': ' '/System Version/ {print $2}')"
+  local KERNEL="$(echo "$SW_INFO" | awk -F': ' '/Kernel Version/ {print $2}')"
+  local ARCH="$(uname -m)"
+  local FAMILY="$(echo "$HW_INFO" | awk -F': ' '/(Chip|Processor Name)/ {print $2}')"
+  local BOARD_ID="$(echo "$HW_INFO" | awk -F': ' '/Model Identifier/ {print $2}')"
+  local PRODUCT_NAME="$(ioreg -rc IOPlatformDevice -k product-name | grep 'product-name' | cut -d '"' -f 4)"
 
-    local FULL_FN_NAME="${FN_NAME}_${OS_SUFFIX}"
-    if declare -f "$FULL_FN_NAME" > /dev/null; then
-        "$FULL_FN_NAME" "$@"  # Call the OS-specific function with all params
-    else
-        echo "Function $FULL_FN_NAME not defined" >&2
-        return 1
-    fi
+  # Print Report
+  echo "OS Version: $OS_VER"
+  echo "Kernel: $KERNEL"
+  echo "Architecture: $ARCH"
+  echo "Board family: $FAMILY"
+  echo "Board ID: $BOARD_ID"
+  echo "Product name: $PRODUCT_NAME"
 }
 
 get_sysinfo_linux () {
 	# System information
-	UNAME_ARCH="$(uname -m)"
-	TEST_FILE="${TEST_DIR}/microsd-test"
-	OSVARS=($( . /etc/armbian-release; echo "$ARCH" "$LINUXFAMILY" "$BOARD"))
-	BOARD_ARCH="${OSVARS[0]:-$UNAME_ARCH}"
-	BOARD_FAMILY="${OSVARS[1]}"
-	BOARD_ID="${OSVARS[2]}"
-	PRODUCT_NAME_PATH=/sys/firmware/devicetree/base/name
-	if [[ -f "$PRODUCT_NAME_PATH" ]] ; then
-		PRODUCT_NAME="$(cat "$PRODUCT_NAME_PATH")"
-	elif [[ "$UNAME_ARCH" == "x86_64" ]] ; then
-		PRODUCT_NAME="$(sudo dmidecode -s system-product-name)"
-	else
-		PRODUCT_NAME="Unknown"
+	local ARMBIAN_VARS=()
+	if [[ -f /etc/armbian-release ]]; then
+		ARMBIAN_VARS=($( . /etc/armbian-release; echo "$ARCH" "$LINUXFAMILY" "$BOARD"))
+	fi
+	local BOARD_ARCH="${ARMBIAN_VARS[0]:-$UNAME_ARCH}" # armv7l, aarch64…
+	local COMPAT_ARRAY=()
+	local DT_COMPATIBLE_PATH="/proc/device-tree/compatible"
+	if [[ -f "$DT_COMPATIBLE_PATH" ]] ; then
+	  local FIRST_COMPATIBLE="$(cut -d $'\0' -f1 "$DT_COMPATIBLE_PATH")"
+		IFS=',' COMPAT_ARRAY=($FIRST_COMPATIBLE)
+	fi
+	local BOARD_FAMILY="${ARMBIAN_VARS[1]:-${COMPAT_ARRAY[0]}}"
+	local BOARD_ID="${ARMBIAN_VARS[2]:-${COMPAT_ARRAY[1]}}"
+	local DT_MODEL_PATH="/proc/device-tree/model"
+	local PRODUCT_NAME="Unknown"
+	if [[ -f "$DT_MODEL_PATH" ]] ; then
+		PRODUCT_NAME="$(cat "$DT_MODEL_PATH")"
 	fi
 	# It's complicated for ARM, RISC-V: https://github.com/Dr-Noob/cpufetch/issues/173 https://github.com/Dr-Noob/cpufetch/issues/176
 	if [[ "$UNAME_ARCH" == "x86_64" ]]; then
-		CPU_MODEL="$(sudo dmidecode -s processor-version)"
+	  PRODUCT_NAME="$(sudo dmidecode -s system-product-name)"
+		BOARD_ID="$(sudo dmidecode -s baseboard-product-name)"
+		CPU_MODEL="$(cat /proc/cpuinfo | grep 'model name' | head -n 1 | cut -d ':' -f 2 | xargs)"
 	fi
 
-	echo "kernel: $(uname -r)"
-	echo "arch: ${BOARD_ARCH}"
+	echo "Kernel: $(uname -r)"
+	echo "Architecture: ${BOARD_ARCH}"
+	if [[ -n "$CPU_MODEL" ]] ; then
+		echo "CPU model: ${CPU_MODEL}"
+	fi
 	if [[ -n "$BOARD_FAMILY" ]] ; then
-		echo "board family: ${BOARD_FAMILY}"
+		echo "Board family: ${BOARD_FAMILY}"
 	fi
 	if [[ -n "$BOARD_ID" ]] ; then
-		echo "board id: ${BOARD_ID}"
+		echo "Board id: ${BOARD_ID}"
 	fi
-	if [[ -n "$CPU_MODEL" ]] ; then
-		echo "cpu model: ${CPU_MODEL}"
-	fi
-	echo "product name: ${PRODUCT_NAME}"
+	echo "Product name: ${PRODUCT_NAME}"
 	echo
 
 }
