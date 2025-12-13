@@ -381,6 +381,46 @@ get_sysinfo_linux () {
 
 }
 
+parse_dd_stderr () {
+  local prev_bytes=0 current_bytes=0 bytes_per_sec=0
+  local max_throughput=0 total_throughput=0 count=1 last_line=0
+
+  # -d $'\r' tells read to stop at carriage returns
+  while IFS= read -r -d $'\r' line_r || [[ -n "$line_r" ]]; do
+
+    # echo "Parsed: $line_r"
+    while IFS= read -r -d $'\n' line_n; do
+      if [[ -z "$line_n" ]]; then continue; fi
+      if ! [[ "$line_n" =~ "/s" ]]; then continue; fi
+      clear_line="$(echo "${line_n%%s, *}" | xargs)"
+      if [[ "$clear_line" == *")" ]]; then clear_line="${clear_line%% secs*}"; fi
+      current_bytes="${clear_line%% *}"
+      seconds_passed="${clear_line##* }"
+      [[ -z "$current_bytes" || ! "$current_bytes" =~ ^[0-9]+$ ]] && continue
+
+      if [[ "$line_r" != "$line_n" && "$seconds_passed" == *"."* ]]; then
+        last_line=1
+      fi
+
+      if [[ $prev_bytes -gt 0 ]]; then
+        bytes_per_sec=$((current_bytes - prev_bytes))
+        # It would be wrong for the last line, but since report take less than a second,
+        # I assume it should not affect `max_throughput`
+        [[ $bytes_per_sec -gt $max_throughput ]] && max_throughput=$bytes_per_sec
+        # total_throughput=$((total_throughput + bytes_per_sec))
+        count=$((count + 1))
+      #else
+        # first read is usually misleading, speed may be too high
+      fi
+
+      prev_bytes=$current_bytes
+    done <<< "$line_r"
+  done
+
+  echo "Max sequential write throughput (bytes/s): $max_throughput"
+  echo "Avg sequential write throughput (bytes/s): $(awk -v bytes="$current_bytes" -v time="$seconds_passed" 'BEGIN {printf "%.0f", bytes / time}')"
+}
+
 run_benchmarks () {
 
 	# printf "Running hdparm test...\n"
@@ -389,7 +429,7 @@ run_benchmarks () {
 	printf "\n"
 
 	# printf "Running dd test...\n\n"
-	DD_RESULT="$($NO_SUDO dd if=/dev/zero of="${TEST_FILE}" bs=8k count=50k conv=fsync 2>&1 | tail -n 1 | cut -d "," -f 4 | xargs)"
+	DD_RESULT="$($NO_SUDO dd if=/dev/zero iflag=fullblock of="${TEST_FILE}" oflag=direct bs=8k count=50k conv=fsync 2>&1 | tail -n 1 | cut -d "," -f 4 | xargs)"
 	echo "sequential write (dd): ${DD_RESULT}"
 	rm -f "${TEST_FILE}"
 	printf "\n"
